@@ -12,7 +12,8 @@ import {
   set,
   push,
   onValue,
-  remove
+  remove,
+  get
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 const firebaseConfig = {
@@ -31,6 +32,7 @@ const db = getDatabase(app);
 
 let usuarioActual = null;
 let dispositivoActivo = "";
+let dispositivoBLE = null;
 let caracteristicaHM10 = null;
 
 // 1. NAVEGACIÓN ENTRE VISTAS
@@ -47,32 +49,113 @@ window.mostrarVista = (vista) => {
   activeBtn.classList.remove("text-slate-600");
 };
 
-// 2. CONEXIÓN WEB BLUETOOTH CON MÓDULO HM-10
+// 2. CONEXIÓN WEB BLUETOOTH CON MÓDULO HM-10 (UUID 0xFFE0 / 0xFFE1)
 window.conectarBluetooth = async () => {
   if (!navigator.bluetooth) {
-    return alert("Tu navegador no soporta Web Bluetooth. Usa Google Chrome o Microsoft Edge en PC o Android.");
+    return alert("Tu navegador no soporta Web Bluetooth. Abre esta página en Google Chrome o Microsoft Edge (PC o Android).");
   }
+
+  // Si ya estaba conectado, desconectar
+  if (dispositivoBLE && dispositivoBLE.gatt.connected) {
+    dispositivoBLE.gatt.disconnect();
+    return;
+  }
+
   try {
-    const device = await navigator.bluetooth.requestDevice({
+    dispositivoBLE = await navigator.bluetooth.requestDevice({
       filters: [{ services: [0xFFE0] }],
       optionalServices: [0xFFE0]
     });
-    const server = await device.gatt.connect();
+
+    dispositivoBLE.addEventListener("gattserverdisconnected", () => {
+      caracteristicaHM10 = null;
+      document.getElementById("btn-ble").innerHTML = "<span>🔵 Conectar Pastillero (Bluetooth HM-10)</span>";
+      document.getElementById("ble-status-banner").classList.add("hidden");
+    });
+
+    const server = await dispositivoBLE.gatt.connect();
     const service = await server.getPrimaryService(0xFFE0);
     caracteristicaHM10 = await service.getCharacteristic(0xFFE1);
 
-    document.getElementById("btn-ble").innerHTML = "<span>🟢 Conectado a " + (device.name || "HM-10") + "</span>";
-    document.getElementById("ble-status-banner").classList.remove("hidden");
+    // Escuchar respuestas que envíe el pastillero por Serial (opcional)
+    await caracteristicaHM10.startNotifications();
+    caracteristicaHM10.addEventListener("characteristicvaluechanged", (event) => {
+      const msg = new TextDecoder().decode(event.target.value).trim();
+      console.log("Respuesta desde MediSync:", msg);
+    });
+
+    document.getElementById("btn-ble").innerHTML = `<span>🟢 Conectado: ${dispositivoBLE.name || "HM-10"} (Desconectar)</span>`;
+    const banner = document.getElementById("ble-status-banner");
+    banner.classList.remove("hidden");
+    banner.innerHTML = `
+      <div class="flex flex-wrap justify-between items-center gap-2">
+        <span>✅ Conectado por Bluetooth al módulo <strong>${dispositivoBLE.name || "HM-10"}</strong>. Reloj sincronizado.</span>
+        <button onclick="sincronizarTodoBluetooth()" class="bg-blue-700 hover:bg-blue-800 text-white px-3 py-1 rounded-lg text-xs font-bold">
+          Reenviar todos los horarios
+        </button>
+      </div>
+    `;
+
+    // Sincronizar hora actual del sistema con el RTC DS3231 del pastillero
+    await sincronizarRelojActual();
+
+    // Si hay un ID cargado, enviar todos los horarios guardados
+    if (dispositivoActivo) {
+      await window.sincronizarTodoBluetooth();
+    }
   } catch (error) {
-    alert("No se pudo conectar al HM-10: " + error.message);
+    if (error.name !== "NotFoundError") {
+      alert("No se pudo conectar al módulo Bluetooth HM-10: " + error.message);
+    }
   }
 };
 
+// Envía la cadena en paquetes de máximo 20 bytes (límite estándar BLE del HM-10)
 async function enviarPorBluetooth(comandoTexto) {
-  if (!caracteristicaHM10) return;
+  if (!caracteristicaHM10) return false;
   const encoder = new TextEncoder();
-  await caracteristicaHM10.writeValue(encoder.encode(comandoTexto + "\n"));
+  const data = encoder.encode(comandoTexto + "\n");
+  const chunkSize = 20;
+
+  for (let i = 0; i < data.length; i += chunkSize) {
+    const chunk = data.slice(i, i + chunkSize);
+    await caracteristicaHM10.writeValue(chunk);
+    await new Promise((r) => setTimeout(r, 40)); // Pequeña pausa para el buffer UART del HM-10
+  }
+  return true;
 }
+
+async function sincronizarRelojActual() {
+  const ahora = new Date();
+  const dias = ["DOM", "LUN", "MAR", "MIE", "JUE", "VIE", "SAB"];
+  const diaStr = dias[ahora.getDay()];
+  const pad = (n) => String(n).padStart(2, "0");
+  const comandoHora = `TIME:${ahora.getFullYear()}-${pad(ahora.getMonth() + 1)}-${pad(ahora.getDate())}-${pad(ahora.getHours())}-${pad(ahora.getMinutes())}-${pad(ahora.getSeconds())}-${diaStr}`;
+  await enviarPorBluetooth(comandoHora);
+}
+
+window.sincronizarTodoBluetooth = async () => {
+  if (!caracteristicaHM10) return alert("Primero conecta el pastillero por Bluetooth.");
+  await sincronizarRelojActual();
+
+  if (!dispositivoActivo) return;
+  const snap = await get(ref(db, `dispositivos/${dispositivoActivo}`));
+  const info = snap.val();
+  if (!info) return;
+
+  await enviarPorBluetooth("CLEAR");
+  if (info.horarios) {
+    for (const item of Object.values(info.horarios)) {
+      if (item.activo !== false) {
+        await enviarPorBluetooth(`SET:${item.dia}:${item.hora}`);
+      }
+    }
+  }
+  if (info.config) {
+    await enviarPorBluetooth(`CFG:${info.config.buzzer ? 1 : 0}:${info.config.sensor_ir ? 1 : 0}:${info.config.tiempo_rebloqueo_seg || 15}`);
+  }
+  alert("¡Reloj, horarios y parámetros sincronizados por Bluetooth con el pastillero!");
+};
 
 // 3. AUTENTICACIÓN DE USUARIOS
 window.registrarUsuario = async () => {
@@ -124,7 +207,6 @@ window.confirmarCompra = async () => {
 
   const nuevoId = "MS-2026-" + Math.floor(1000 + Math.random() * 9000);
 
-  // Guarda la orden en Firebase como pendiente antes de ir a pagar
   await set(ref(db, `pedidos/${nuevoId}`), {
     comprador: nombre,
     direccion,
@@ -135,7 +217,6 @@ window.confirmarCompra = async () => {
     fecha: new Date().toISOString()
   });
 
-  // Llama a tu función segura en Vercel (/api/crear-pago.js)
   try {
     const res = await fetch("/api/crear-pago", {
       method: "POST",
@@ -177,46 +258,69 @@ window.cargarConfigDispositivo = () => {
       li.className = "flex justify-between items-center bg-slate-50 px-3 py-2 rounded-xl border";
       li.innerHTML = `
         <span><strong>${item.dia}</strong> • ${item.hora} — ${item.medicamento}</span>
-        <button onclick="eliminarHorario('${key}')" class="text-red-500 text-xs font-bold">Eliminar</button>
+        <button onclick="eliminarHorario('${key}', '${item.dia}', '${item.hora}')" class="text-red-500 text-xs font-bold">Eliminar</button>
       `;
       lista.appendChild(li);
     });
   });
+
+  onValue(ref(db, `dispositivos/${id}/config`), (snapshot) => {
+    const cfg = snapshot.val();
+    if (!cfg) return;
+    document.getElementById("cfg-buzzer").checked = cfg.buzzer !== false;
+    document.getElementById("cfg-ir").checked = cfg.sensor_ir !== false;
+    document.getElementById("cfg-tiempo").value = cfg.tiempo_rebloqueo_seg || 15;
+  });
 };
 
 window.agregarHorario = async () => {
-  if (!dispositivoActivo) return alert("Primero carga un ID de pastillero.");
   const dia = document.getElementById("toma-dia").value;
   const hora = document.getElementById("toma-hora").value;
   const medicamento = document.getElementById("toma-med").value.trim();
   if (!hora || !medicamento) return alert("Ingresa hora y nombre del fármaco.");
 
-  const nuevoRef = push(ref(db, `dispositivos/${dispositivoActivo}/horarios`));
-  await set(nuevoRef, { dia, hora, medicamento, activo: true });
+  if (!dispositivoActivo && !caracteristicaHM10) {
+    return alert("Ingresa un ID de pastillero o conéctate por Bluetooth HM-10 primero.");
+  }
 
-  await enviarPorBluetooth(`SET:${dia}:${hora}`);
+  if (dispositivoActivo) {
+    const nuevoRef = push(ref(db, `dispositivos/${dispositivoActivo}/horarios`));
+    await set(nuevoRef, { dia, hora, medicamento, activo: true });
+  }
+
+  const enviado = await enviarPorBluetooth(`SET:${dia}:${hora}`);
   document.getElementById("toma-med").value = "";
+  if (enviado) {
+    alert(`Horario ${dia} ${hora} guardado y enviado por Bluetooth al pastillero.`);
+  }
 };
 
-window.eliminarHorario = (key) => {
-  if (!dispositivoActivo) return;
-  remove(ref(db, `dispositivos/${dispositivoActivo}/horarios/${key}`));
+window.eliminarHorario = async (key, dia, hora) => {
+  if (dispositivoActivo) {
+    await remove(ref(db, `dispositivos/${dispositivoActivo}/horarios/${key}`));
+  }
+  await enviarPorBluetooth(`DEL:${dia}:${hora}`);
 };
 
 window.guardarParametros = async () => {
-  if (!dispositivoActivo) return alert("Primero carga un ID de pastillero.");
   const buzzer = document.getElementById("cfg-buzzer").checked;
   const sensor_ir = document.getElementById("cfg-ir").checked;
   const tiempo = Number(document.getElementById("cfg-tiempo").value);
 
-  await set(ref(db, `dispositivos/${dispositivoActivo}/config`), {
-    buzzer,
-    sensor_ir,
-    tiempo_rebloqueo_seg: tiempo
-  });
+  if (!dispositivoActivo && !caracteristicaHM10) {
+    return alert("Ingresa un ID de pastillero o conéctate por Bluetooth HM-10 primero.");
+  }
 
-  await enviarPorBluetooth(`CFG:${buzzer ? 1 : 0}:${sensor_ir ? 1 : 0}:${tiempo}`);
-  alert("Parámetros guardados" + (caracteristicaHM10 ? " y enviados por Bluetooth al pastillero." : "."));
+  if (dispositivoActivo) {
+    await set(ref(db, `dispositivos/${dispositivoActivo}/config`), {
+      buzzer,
+      sensor_ir,
+      tiempo_rebloqueo_seg: tiempo
+    });
+  }
+
+  const enviado = await enviarPorBluetooth(`CFG:${buzzer ? 1 : 0}:${sensor_ir ? 1 : 0}:${tiempo}`);
+  alert("Parámetros actualizados" + (enviado ? " y enviados por Bluetooth al pastillero." : "."));
 };
 
 // 6. MANTENCIÓN Y SOPORTE
