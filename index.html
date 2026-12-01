@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MediSync | Pastillero Inteligente con Doble Seguro RFID</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
 </head>
 <body class="bg-slate-50 text-slate-800 font-sans antialiased">
 
@@ -93,6 +94,39 @@
             </div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Modelo 3D interactivo -->
+    <section id="modelo-3d" class="max-w-5xl mx-auto px-4 text-center space-y-6">
+      <div>
+        <span class="text-xs font-bold uppercase tracking-wider text-teal-700">Explora el diseño</span>
+        <h2 class="text-2xl md:text-3xl font-extrabold text-slate-900 mt-1">Gira MediSync en 3D</h2>
+        <p class="text-sm text-slate-500 mt-2">Arrastra para rotar, usa la rueda del mouse o pellizca para acercar.</p>
+      </div>
+
+      <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+        <model-viewer
+          src="./img/medisync.glb"
+          alt="Modelo 3D del pastillero inteligente MediSync"
+          camera-controls
+          auto-rotate
+          auto-rotate-delay="2000"
+          rotation-per-second="20deg"
+          interaction-prompt="auto"
+          shadow-intensity="1"
+          exposure="0.9"
+          tone-mapping="neutral"
+          camera-orbit="-30deg 65deg auto"
+          touch-action="pan-y"
+          style="width: 100%; height: 480px; background-color: #f8fafc;">
+        </model-viewer>
+      </div>
+
+      <div class="flex flex-wrap justify-center gap-2 text-xs font-semibold text-slate-600">
+        <span class="bg-white border border-slate-200 px-3 py-1.5 rounded-full">7 compartimentos con tapas ampliadas</span>
+        <span class="bg-white border border-slate-200 px-3 py-1.5 rounded-full">Bahía electrónica inferior</span>
+        <span class="bg-white border border-slate-200 px-3 py-1.5 rounded-full">19,5 × 6,8 × 7,25 cm</span>
       </div>
     </section>
 
