@@ -35,6 +35,9 @@ let dispositivoActivo = "";
 let dispositivoBLE = null;
 let caracteristicaHM10 = null;
 
+// Parámetros fijos de fábrica (definidos en el Arduino, no personalizables desde la web)
+const PARAMETROS_FIJOS = { buzzer: true, sensor_ir: true, duracion_alarma_seg: 15, repeticion_alarma_min: 5 };
+
 // 1. NAVEGACIÓN ENTRE VISTAS
 window.mostrarVista = (vista) => {
   ["tienda", "config", "mantencion"].forEach((v) => {
@@ -151,10 +154,7 @@ window.sincronizarTodoBluetooth = async () => {
       }
     }
   }
-  if (info.config) {
-    await enviarPorBluetooth(`CFG:${info.config.buzzer ? 1 : 0}:${info.config.sensor_ir ? 1 : 0}:${info.config.tiempo_rebloqueo_seg || 15}`);
-  }
-  alert("¡Reloj, horarios y parámetros sincronizados por Bluetooth con el pastillero!");
+  alert("¡Reloj y horarios sincronizados por Bluetooth con el pastillero!");
 };
 
 // 3. AUTENTICACIÓN DE USUARIOS
@@ -263,14 +263,6 @@ window.cargarConfigDispositivo = () => {
       lista.appendChild(li);
     });
   });
-
-  onValue(ref(db, `dispositivos/${id}/config`), (snapshot) => {
-    const cfg = snapshot.val();
-    if (!cfg) return;
-    document.getElementById("cfg-buzzer").checked = cfg.buzzer !== false;
-    document.getElementById("cfg-ir").checked = cfg.sensor_ir !== false;
-    document.getElementById("cfg-tiempo").value = cfg.tiempo_rebloqueo_seg || 15;
-  });
 };
 
 window.agregarHorario = async () => {
@@ -300,27 +292,6 @@ window.eliminarHorario = async (key, dia, hora) => {
     await remove(ref(db, `dispositivos/${dispositivoActivo}/horarios/${key}`));
   }
   await enviarPorBluetooth(`DEL:${dia}:${hora}`);
-};
-
-window.guardarParametros = async () => {
-  const buzzer = document.getElementById("cfg-buzzer").checked;
-  const sensor_ir = document.getElementById("cfg-ir").checked;
-  const tiempo = Number(document.getElementById("cfg-tiempo").value);
-
-  if (!dispositivoActivo && !caracteristicaHM10) {
-    return alert("Ingresa un ID de pastillero o conéctate por Bluetooth HM-10 primero.");
-  }
-
-  if (dispositivoActivo) {
-    await set(ref(db, `dispositivos/${dispositivoActivo}/config`), {
-      buzzer,
-      sensor_ir,
-      tiempo_rebloqueo_seg: tiempo
-    });
-  }
-
-  const enviado = await enviarPorBluetooth(`CFG:${buzzer ? 1 : 0}:${sensor_ir ? 1 : 0}:${tiempo}`);
-  alert("Parámetros actualizados" + (enviado ? " y enviados por Bluetooth al pastillero." : "."));
 };
 
 // 6. MANTENCIÓN Y SOPORTE
@@ -380,11 +351,7 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   if (estadoPago === "aprobado" && pedidoId) {
     await set(ref(db, `pedidos/${pedidoId}/estado_pago`), "aprobado");
-    await set(ref(db, `dispositivos/${pedidoId}/config`), {
-      buzzer: true,
-      sensor_ir: true,
-      tiempo_rebloqueo_seg: 15
-    });
+    await set(ref(db, `dispositivos/${pedidoId}/config`), PARAMETROS_FIJOS);
 
     alert(`¡Pago aprobado con éxito!\n\nEl ID de tu MediSync es: ${pedidoId}\nYa puedes configurarlo.`);
     document.getElementById("input-device-id").value = pedidoId;
