@@ -52,13 +52,13 @@
 
           <div class="flex flex-col sm:flex-row sm:items-center gap-4 pt-2">
             <button onclick="abrirModalCompra()" class="bg-teal-600 hover:bg-teal-700 text-white font-bold px-7 py-4 rounded-xl shadow-lg shadow-teal-600/20 transition text-center">
-              Comprar Kit — $29.990 CLP
+              Comprar Kit — $41.990 CLP
             </button>
             <a href="#video-tutorial" class="border border-slate-300 hover:bg-white text-slate-700 font-semibold px-6 py-4 rounded-xl text-center transition">
               Ver cómo funciona
             </a>
           </div>
-          <p class="text-xs text-slate-500">Pago único sin suscripciones mensuales • Incluye pastillero, pulsera RFID y batería.</p>
+          <p class="text-xs text-slate-500">Pago único sin suscripciones mensuales • Incluye pastillero, pulsera RFID y batería • Despacho a domicilio $5.000.</p>
         </div>
 
         <div class="lg:col-span-6 space-y-4">
@@ -164,7 +164,7 @@
           <thead>
             <tr class="border-b border-slate-200 bg-slate-50">
               <th class="p-4 font-bold text-slate-700">Característica</th>
-              <th class="p-4 font-extrabold text-teal-700 bg-teal-50/60">MediSync ($29.990)</th>
+              <th class="p-4 font-extrabold text-teal-700 bg-teal-50/60">MediSync ($41.990)</th>
               <th class="p-4 font-semibold text-slate-500">Pastillero Plástico Común</th>
               <th class="p-4 font-semibold text-slate-500">Dispensadores Importados</th>
             </tr>
@@ -196,7 +196,7 @@
             </tr>
             <tr>
               <td class="p-4 font-medium">Costo y suscripciones</td>
-              <td class="p-4 font-bold text-teal-700 bg-teal-50/30">$29.990 pago único</td>
+              <td class="p-4 font-bold text-teal-700 bg-teal-50/30">$41.990 pago único + $5.000 despacho</td>
               <td class="p-4 text-slate-600">$3.000 – $8.000</td>
               <td class="p-4 text-slate-600">$120.000+ y mensualidades</td>
             </tr>
@@ -393,9 +393,10 @@
       <input id="compra-nombre" type="text" placeholder="Nombre completo del comprador" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm mb-3" />
       <input id="compra-direccion" type="text" placeholder="Dirección de despacho (Comuna, Ciudad)" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm mb-3" />
       <input id="compra-telefono" type="tel" placeholder="Teléfono (+56 9 ...)" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm mb-4" />
-      <div class="bg-slate-50 p-3.5 rounded-xl flex justify-between text-sm font-bold mb-4">
-        <span>Total pago único:</span>
-        <span class="text-teal-700">$29.990 CLP</span>
+      <div class="bg-slate-50 p-3.5 rounded-xl text-sm mb-4 space-y-1.5">
+        <div class="flex justify-between text-slate-600"><span>Kit MediSync</span><span>$41.990</span></div>
+        <div class="flex justify-between text-slate-600"><span>Despacho a domicilio</span><span>$5.000</span></div>
+        <div class="flex justify-between font-bold border-t border-slate-200 pt-1.5"><span>Total pago único:</span><span class="text-teal-700">$46.990 CLP</span></div>
       </div>
       <button onclick="confirmarCompra()" class="w-full bg-teal-600 hover:bg-teal-700 text-white py-3 rounded-xl font-bold text-sm">
         Confirmar Pedido y Generar ID

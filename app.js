@@ -211,7 +211,7 @@ window.confirmarCompra = async () => {
     comprador: nombre,
     direccion,
     telefono,
-    monto_clp: 29990,
+    monto_clp: 46990, // $41.990 kit + $5.000 despacho
     estado_pago: "pendiente",
     uid: usuarioActual ? usuarioActual.uid : "invitado",
     fecha: new Date().toISOString()
