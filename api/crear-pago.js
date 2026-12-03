@@ -21,7 +21,7 @@ export default async function handler(req, res) {
             description: "Pastillero 7 compartimentos + Pulsera RFID pasiva + Batería 9V",
             quantity: 1,
             currency_id: "CLP",
-            unit_price: 41990
+            unit_price: 44990
           },
           {
             id: "MEDISYNC-DESPACHO",
